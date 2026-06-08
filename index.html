@@ -1,0 +1,1153 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Picture Viewer</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@400;700;900&family=DM+Sans:ital,wght@0,400;0,500;0,700;1,400&display=swap" rel="stylesheet" />
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    /* ── Theme variables ── */
+    :root {
+      --card-w: min(480px, 92vw);
+      --card-h: min(560px, 78vh);
+
+      --bg:           #F7F3ED;
+      --bg2:          #EDE8DF;
+      --surface:      #FFFFFF;
+      --surface2:     #F2EDE5;
+      --border:       rgba(0,0,0,.09);
+      --text:         #1A1A1A;
+      --text-muted:   #888;
+      --text-faint:   #bbb;
+      --accent:       #1A1A1A;
+      --btn-text:     #F7F3ED;
+      --pill-bg:      rgba(0,0,0,.07);
+      --scrub-pill:   rgba(0,0,0,.07);
+      --scrub-track:  rgba(0,0,0,.15);
+      --scrub-fill:   #1A1A1A;
+      --thumb-bg:     #1A1A1A;
+      --shadow-sm:    rgba(0,0,0,.08);
+      --shadow-md:    rgba(0,0,0,.14);
+      --shadow-lg:    rgba(0,0,0,.22);
+      --shimmer-a:    #ede8e0;
+      --shimmer-b:    #e2dbd1;
+    }
+
+    [data-theme="dark"] {
+      --bg:           #131210;
+      --bg2:          #1C1A18;
+      --surface:      #242220;
+      --surface2:     #2C2A27;
+      --border:       rgba(255,255,255,.09);
+      --text:         #F0EBE3;
+      --text-muted:   #777;
+      --text-faint:   #555;
+      --accent:       #F0EBE3;
+      --btn-text:     #131210;
+      --pill-bg:      rgba(255,255,255,.1);
+      --scrub-pill:   rgba(255,255,255,.08);
+      --scrub-track:  rgba(255,255,255,.18);
+      --scrub-fill:   #F0EBE3;
+      --thumb-bg:     #F0EBE3;
+      --shadow-sm:    rgba(0,0,0,.3);
+      --shadow-md:    rgba(0,0,0,.45);
+      --shadow-lg:    rgba(0,0,0,.6);
+      --shimmer-a:    #2a2826;
+      --shimmer-b:    #222018;
+    }
+
+    html, body {
+      width: 100%; height: 100%;
+      overflow: hidden;
+      font-family: 'DM Sans', 'Segoe UI', system-ui, -apple-system, sans-serif;
+      transition: background .35s ease, color .35s ease;
+    }
+
+    body {
+      background: linear-gradient(160deg, var(--bg) 0%, var(--bg2) 100%);
+      color: var(--text);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      position: relative;
+    }
+
+    /* Hide old summery decorations */
+    .sun, .cloud, .waves, .palm { display: none; }
+
+    /* ── Theme toggle ── */
+    .theme-btn {
+      position: fixed;
+      top: 18px; right: 20px;
+      z-index: 100;
+      background: var(--surface);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 50px;
+      padding: 7px 14px;
+      font-size: .8rem;
+      font-family: inherit;
+      font-weight: 600;
+      letter-spacing: .5px;
+      cursor: pointer;
+      box-shadow: 0 2px 10px var(--shadow-sm);
+      transition: background .2s, color .2s, border-color .2s, box-shadow .2s;
+    }
+    .theme-btn:hover {
+      box-shadow: 0 4px 16px var(--shadow-md);
+    }
+
+    /* ── App Shell ── */
+    .app {
+      position: relative;
+      z-index: 10;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 14px;
+      padding: 16px;
+      width: 100%;
+      max-width: 820px;
+    }
+
+    /* ── Header ── */
+    header { text-align: center; }
+    header h1 {
+      font-family: 'Playfair Display', Georgia, serif;
+      font-size: clamp(1.8rem, 5vw, 2.6rem);
+      font-weight: 900;
+      color: var(--text);
+      letter-spacing: -.5px;
+    }
+    header p {
+      color: var(--text-muted);
+      font-size: .88rem;
+      margin-top: 3px;
+      font-style: italic;
+    }
+
+    /* ── Buttons ── */
+    .btn-open {
+      background: var(--accent);
+      color: var(--btn-text);
+      border: none;
+      padding: 13px 28px;
+      border-radius: 50px;
+      font-size: .95rem;
+      font-family: inherit;
+      font-weight: 600;
+      cursor: pointer;
+      box-shadow: 0 4px 16px var(--shadow-md);
+      transition: transform .15s, box-shadow .15s, background .2s;
+      letter-spacing: .2px;
+    }
+    .btn-open:hover { transform: translateY(-2px); box-shadow: 0 8px 24px var(--shadow-lg); }
+    .btn-open:active { transform: translateY(0); }
+    .btn-sm { padding: 8px 16px; font-size: .8rem; }
+
+    /* ── Empty State ── */
+    #emptyState {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 16px;
+      margin-top: 20px;
+    }
+    .bounce {
+      font-size: 4rem;
+      animation: bigBounce 2.5s ease-in-out infinite;
+    }
+    @keyframes bigBounce {
+      0%,100% { transform: translateY(0) rotate(-4deg); }
+      50%      { transform: translateY(-16px) rotate(4deg); }
+    }
+    #emptyState p {
+      color: var(--text-muted);
+      font-size: 1rem;
+      font-style: italic;
+    }
+
+    /* ── Viewer ── */
+    #viewer { display: none; flex-direction: column; align-items: center; gap: 14px; width: 100%; }
+
+    .top-bar { display: flex; align-items: center; gap: 12px; }
+
+    /* ── Photo Stage ── */
+    .stage {
+      position: relative;
+      width: var(--card-w);
+      height: var(--card-h);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      transition: width .3s ease, height .3s ease;
+    }
+
+    .ghost {
+      position: absolute;
+      width: var(--card-w);
+      height: var(--card-h);
+      background: var(--surface2);
+      border-radius: 20px;
+      box-shadow: 0 8px 30px var(--shadow-sm);
+      pointer-events: none;
+      transition: width .3s ease, height .3s ease;
+    }
+    .ghost-2 { transform: rotate(-4deg) translateY(6px) scale(.96); z-index: 1; }
+    .ghost-1 { transform: rotate(-2deg) translateY(3px) scale(.98); z-index: 2; }
+
+    .card {
+      position: absolute;
+      width: var(--card-w);
+      height: var(--card-h);
+      background: var(--surface);
+      border-radius: 20px;
+      padding: 12px 12px 44px;
+      box-shadow: 0 16px 50px var(--shadow-lg);
+      cursor: grab;
+      user-select: none;
+      touch-action: pan-y;
+      z-index: 10;
+      will-change: transform;
+      transition: box-shadow .2s, width .3s ease, height .3s ease, background .35s;
+    }
+    .card:active { cursor: grabbing; box-shadow: 0 24px 64px var(--shadow-lg); }
+
+    .card img {
+      width: 100%; height: 100%;
+      object-fit: cover;
+      border-radius: 10px;
+      pointer-events: none;
+      display: block;
+    }
+
+    .card-label {
+      position: absolute;
+      bottom: 0; left: 0; right: 0;
+      height: 40px;
+      display: flex; align-items: center; justify-content: center;
+      font-size: .7rem;
+      color: var(--text-faint);
+      font-style: italic;
+      padding: 0 12px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    /* swipe hints */
+    .hint-left, .hint-right {
+      position: absolute;
+      top: 0; bottom: 0;
+      width: 50%;
+      border-radius: 20px;
+      display: flex; align-items: center; justify-content: center;
+      font-size: 2rem;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity .15s;
+      z-index: 11;
+    }
+    .hint-left  { left: 0;  background: linear-gradient(to right, rgba(0,0,0,.12), transparent); }
+    .hint-right { right: 0; background: linear-gradient(to left,  rgba(0,0,0,.12), transparent); }
+
+    /* nav arrows */
+    .nav {
+      position: absolute;
+      top: 50%;
+      transform: translateY(-50%);
+      background: var(--surface);
+      color: var(--text);
+      border: 1px solid var(--border);
+      width: 44px; height: 44px;
+      border-radius: 50%;
+      font-size: 1.1rem;
+      cursor: pointer;
+      box-shadow: 0 3px 12px var(--shadow-md);
+      transition: transform .15s, box-shadow .15s, background .2s;
+      display: flex; align-items: center; justify-content: center;
+      z-index: 20;
+    }
+    .nav:hover { transform: translateY(-50%) scale(1.08); box-shadow: 0 6px 20px var(--shadow-lg); }
+    .nav-l { left: -58px; }
+    .nav-r { right: -58px; }
+
+    /* fly animations */
+    .fly-left  { animation: flyLeft .32s ease forwards !important; }
+    .fly-right { animation: flyRight .32s ease forwards !important; }
+    @keyframes flyLeft  { to { transform: translateX(-130vw) rotate(-20deg); opacity: 0; } }
+    @keyframes flyRight { to { transform: translateX( 130vw) rotate( 20deg); opacity: 0; } }
+
+    /* ── Metadata Panel ── */
+    .meta-panel {
+      width: 100%;
+      max-width: calc(var(--card-w) + 120px);
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 14px 18px;
+      box-shadow: 0 4px 20px var(--shadow-sm);
+      max-height: 180px;
+      overflow-y: auto;
+      transition: background .35s, border-color .35s;
+    }
+
+    .meta-panel::-webkit-scrollbar { width: 3px; }
+    .meta-panel::-webkit-scrollbar-thumb { background: var(--text-faint); border-radius: 2px; }
+
+    .meta-title {
+      font-size: .68rem;
+      text-transform: uppercase;
+      letter-spacing: 2px;
+      font-weight: 700;
+      color: var(--text-muted);
+      margin-bottom: 10px;
+    }
+
+    .meta-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+      gap: 6px;
+    }
+
+    .meta-chip {
+      background: var(--surface2);
+      border-left: 2px solid var(--text-faint);
+      border-radius: 6px;
+      padding: 6px 10px;
+      transition: background .35s;
+    }
+    .meta-chip.gps { border-left-color: var(--text-muted); }
+    .meta-chip .k {
+      font-size: .63rem;
+      text-transform: uppercase;
+      letter-spacing: .8px;
+      color: var(--text-muted);
+      font-weight: 700;
+    }
+    .meta-chip .v {
+      font-size: .8rem;
+      color: var(--text);
+      font-weight: 500;
+      margin-top: 1px;
+      word-break: break-word;
+    }
+
+    .hidden { display: none !important; }
+
+    /* ── Loading shimmer ── */
+    @keyframes shimmer {
+      0%   { background-position: -400px 0; }
+      100% { background-position:  400px 0; }
+    }
+    .shimmer {
+      background: linear-gradient(90deg,
+        var(--shimmer-a) 25%, var(--shimmer-b) 50%, var(--shimmer-a) 75%);
+      background-size: 800px 100%;
+      animation: shimmer 1.5s infinite;
+      border-radius: 6px;
+    }
+
+    /* ── Counter pill ── */
+    .counter-pill {
+      display: flex; align-items: center; gap: 4px;
+      background: var(--pill-bg);
+      border-radius: 50px;
+      padding: 7px 14px;
+      font-size: .85rem;
+      font-weight: 600;
+      color: var(--text);
+      cursor: text;
+      border: 1px solid var(--border);
+      transition: background .35s, border-color .35s, color .35s;
+    }
+
+    #jumpInput {
+      border: none;
+      background: transparent;
+      font-size: .85rem;
+      font-weight: 600;
+      color: var(--text);
+      width: 3ch;
+      text-align: right;
+      outline: none;
+      -moz-appearance: textfield;
+      appearance: textfield;
+      padding: 0;
+      cursor: text;
+      transition: color .15s;
+      font-family: inherit;
+    }
+    #jumpInput::-webkit-inner-spin-button,
+    #jumpInput::-webkit-outer-spin-button { -webkit-appearance: none; }
+    #jumpInput:focus {
+      color: var(--accent);
+      text-decoration: underline;
+      text-underline-offset: 3px;
+    }
+    .sep { color: var(--text-faint); font-weight: 400; font-size: .78rem; margin: 0 2px; }
+
+    /* ── Scrub Bar ── */
+    .scrub-wrap {
+      width: 100%;
+      max-width: calc(var(--card-w) + 120px);
+      margin-top: 14px;
+      padding: 10px 16px;
+      display: flex; align-items: center; gap: 10px;
+      background: var(--scrub-pill);
+      border: 1px solid var(--border);
+      border-radius: 40px;
+      transition: background .35s, border-color .35s;
+    }
+
+    #scrubBar {
+      flex: 1;
+      -webkit-appearance: none;
+      appearance: none;
+      height: 6px;
+      border-radius: 3px;
+      outline: none;
+      cursor: pointer;
+      background: linear-gradient(to right,
+        var(--scrub-fill) 0%,
+        var(--scrub-fill) var(--fill, 0%),
+        var(--scrub-track) var(--fill, 0%),
+        var(--scrub-track) 100%);
+      transition: background .05s;
+    }
+
+    #scrubBar::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      width: 20px; height: 20px;
+      border-radius: 50%;
+      background: var(--thumb-bg);
+      box-shadow: 0 2px 8px var(--shadow-md);
+      cursor: grab;
+      transition: transform .1s;
+    }
+    #scrubBar:active::-webkit-slider-thumb {
+      cursor: grabbing;
+      transform: scale(1.25);
+    }
+    #scrubBar::-moz-range-thumb {
+      width: 20px; height: 20px;
+      border-radius: 50%; border: none;
+      background: var(--thumb-bg);
+      box-shadow: 0 2px 8px var(--shadow-md);
+      cursor: grab;
+    }
+
+    .scrub-label {
+      font-size: .7rem;
+      font-weight: 600;
+      color: var(--text-muted);
+      white-space: nowrap;
+      min-width: 2ch;
+      text-align: center;
+    }
+
+    /* ── Heart button ── */
+    .heart-btn {
+      position: absolute;
+      top: 20px; right: 20px;
+      z-index: 12;
+      background: var(--surface);
+      color: var(--text-muted);
+      border: 1px solid var(--border);
+      width: 38px; height: 38px;
+      border-radius: 50%;
+      font-size: 1.15rem;
+      cursor: pointer;
+      box-shadow: 0 2px 8px var(--shadow-md);
+      display: flex; align-items: center; justify-content: center;
+      line-height: 1;
+      transition: transform .15s, color .15s, background .15s;
+    }
+    .heart-btn:hover { transform: scale(1.12); }
+    .heart-btn.liked { color: #e03e3e; background: var(--surface); }
+
+    @keyframes heartPop {
+      0%,100% { transform: scale(1); }
+      45%      { transform: scale(1.45); }
+    }
+    .heart-btn.pop { animation: heartPop .22s ease; }
+
+    /* ── Filter + Save buttons ── */
+    .btn-filter {
+      background: var(--pill-bg);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 50px;
+      padding: 7px 14px;
+      font-size: .8rem;
+      font-family: inherit;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background .15s, color .15s, border-color .15s;
+      white-space: nowrap;
+    }
+    .btn-filter.active {
+      background: var(--accent);
+      color: var(--btn-text);
+      border-color: transparent;
+    }
+
+    /* ── Save toast ── */
+    .toast {
+      position: fixed;
+      bottom: 28px; left: 50%;
+      transform: translateX(-50%) translateY(80px);
+      background: var(--surface);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 50px;
+      padding: 10px 22px;
+      font-size: .85rem;
+      font-weight: 600;
+      box-shadow: 0 6px 24px var(--shadow-lg);
+      transition: transform .3s cubic-bezier(.34,1.56,.64,1), opacity .3s;
+      opacity: 0;
+      pointer-events: none;
+      z-index: 200;
+      white-space: nowrap;
+    }
+    .toast.show {
+      transform: translateX(-50%) translateY(0);
+      opacity: 1;
+    }
+
+    /* ── Responsive nav arrows ── */
+    @media (max-width: 600px) {
+      .nav-l { left: -40px; }
+      .nav-r { right: -40px; }
+      .nav   { width: 36px; height: 36px; font-size: 1rem; }
+    }
+  </style>
+</head>
+<body>
+
+<!-- Decorations -->
+<div class="sun"></div>
+<div class="cloud c1"></div>
+<div class="cloud c2"></div>
+<div class="cloud c3"></div>
+
+<!-- Palm tree SVG -->
+<svg class="palm" viewBox="0 0 120 220" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <path d="M55 220 Q52 140 58 80" stroke="#5C4033" stroke-width="8" stroke-linecap="round"/>
+  <path d="M58 80 Q30 60 10 70 Q30 55 55 75" fill="#2E7D32" opacity=".9"/>
+  <path d="M58 80 Q85 55 110 65 Q88 50 58 72" fill="#388E3C" opacity=".85"/>
+  <path d="M58 80 Q40 50 50 20 Q48 50 62 78" fill="#43A047" opacity=".8"/>
+  <path d="M58 80 Q80 48 72 15 Q76 48 62 78" fill="#2E7D32" opacity=".85"/>
+  <path d="M58 80 Q15 82 5 100 Q28 78 58 82" fill="#388E3C" opacity=".75"/>
+</svg>
+
+<div class="waves">
+  <div class="wave w1"></div>
+  <div class="wave w2"></div>
+  <div class="wave w3"></div>
+</div>
+
+<!-- Theme toggle -->
+<button class="theme-btn" id="themeBtn">Dark</button>
+
+<!-- App -->
+<div class="app">
+  <header>
+    <h1>Picture Viewer</h1>
+    <p>Browse &amp; organise your photos</p>
+  </header>
+
+  <!-- Empty state -->
+  <div id="emptyState">
+    <div class="bounce">📸</div>
+    <p>Select an SD card or photo folder to begin</p>
+    <button class="btn-open" id="openBtn">Open Folder</button>
+    <p style="font-size:.75rem;margin-top:-8px;font-style:italic;color:var(--text-muted);" id="hintText">
+      Chrome or Edge recommended &nbsp;·&nbsp; drag or use ← → keys to navigate
+    </p>
+  </div>
+
+  <!-- Viewer -->
+  <div id="viewer">
+    <div class="top-bar">
+      <div class="counter-pill" title="Type a number and press Enter to jump">
+        <input id="jumpInput" type="number" min="1" max="1" value="1" />
+        <span class="sep">of</span>
+        <span id="total">1</span>
+      </div>
+      <button class="btn-filter" id="favToggle">All photos</button>
+      <button class="btn-open btn-sm" id="saveBtn" style="display:none">Save favourites</button>
+      <button class="btn-open btn-sm" id="changeBtn">Change folder</button>
+    </div>
+
+    <div class="stage" id="stage">
+      <!-- ghost stack -->
+      <div class="ghost ghost-2"></div>
+      <div class="ghost ghost-1"></div>
+
+      <!-- main card -->
+      <div class="card" id="card">
+        <img id="photo" src="" alt="Photo" draggable="false" />
+        <button class="heart-btn" id="heartBtn" title="Favourite (F)">♡</button>
+        <div class="hint-left"  id="hintL">👈</div>
+        <div class="hint-right" id="hintR">👉</div>
+        <div class="card-label" id="cardLabel"></div>
+      </div>
+
+      <button class="nav nav-l" id="navL">←</button>
+      <button class="nav nav-r" id="navR">→</button>
+    </div>
+
+    <div class="scrub-wrap">
+      <span class="scrub-label" id="scrubL">1</span>
+      <input type="range" id="scrubBar" min="0" max="0" value="0" step="1" />
+      <span class="scrub-label" id="scrubR">1</span>
+    </div>
+
+    <div class="meta-panel" id="metaPanel">
+      <div class="meta-title">✨ Photo Details</div>
+      <div class="meta-grid" id="metaGrid">
+        <div class="meta-chip"><div class="k">Status</div><div class="v">Select a folder to begin</div></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script type="module">
+import * as exifr from 'https://cdn.jsdelivr.net/npm/exifr@7/dist/full.esm.js';
+
+// ─── State ────────────────────────────────────────────────────────────────────
+let files      = [];
+let idx        = 0;
+let objectURLs = {};   // keyed by file.name
+let favorites  = new Set();   // set of file names
+let viewMode   = 'all';       // 'all' | 'favs'
+let dragging   = false;
+let dragStartX = 0;
+let dragCurrent = 0;
+
+// ─── Theme toggle ─────────────────────────────────────────────────────────────
+const themeBtn = document.getElementById('themeBtn');
+themeBtn.addEventListener('click', () => {
+  const dark = document.documentElement.getAttribute('data-theme') === 'dark';
+  document.documentElement.setAttribute('data-theme', dark ? 'light' : 'dark');
+  themeBtn.textContent = dark ? 'Dark' : 'Light';
+});
+
+// ─── View helpers ─────────────────────────────────────────────────────────────
+function getViewList() {
+  return viewMode === 'favs' ? files.filter(f => favorites.has(f.name)) : files;
+}
+
+function setupView(startIdx = 0) {
+  const vl = getViewList();
+  const len = vl.length;
+  scrubBar.max   = Math.max(0, len - 1);
+  scrubBar.value = startIdx;
+  jumpInput.max  = len;
+  jumpInput.style.width = `${String(len).length + 1}ch`;
+  totalEl.textContent   = len;
+  scrubL.textContent    = '1';
+  scrubR.textContent    = len;
+  updateScrubFill(startIdx);
+  updateFavToggleBtn();
+  updateSaveBtn();
+}
+
+function updateFavToggleBtn() {
+  const count = favorites.size;
+  favToggle.textContent = viewMode === 'favs'
+    ? `Favourites (${count})`
+    : count > 0 ? `All photos · ${count} ♥` : 'All photos';
+  favToggle.classList.toggle('active', viewMode === 'favs');
+}
+
+function updateSaveBtn() {
+  saveBtn.style.display = favorites.size > 0 ? '' : 'none';
+}
+
+// ─── Toast ────────────────────────────────────────────────────────────────────
+let toastTimer;
+function showToast(msg) {
+  toast.textContent = msg;
+  toast.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => toast.classList.remove('show'), 2800);
+}
+
+// ─── Elements ─────────────────────────────────────────────────────────────────
+const emptyState = document.getElementById('emptyState');
+const viewer     = document.getElementById('viewer');
+const openBtn    = document.getElementById('openBtn');
+const changeBtn  = document.getElementById('changeBtn');
+const jumpInput  = document.getElementById('jumpInput');
+const totalEl    = document.getElementById('total');
+const scrubBar   = document.getElementById('scrubBar');
+const scrubL     = document.getElementById('scrubL');
+const scrubR     = document.getElementById('scrubR');
+const card       = document.getElementById('card');
+const photo      = document.getElementById('photo');
+const cardLabel  = document.getElementById('cardLabel');
+const hintL      = document.getElementById('hintL');
+const hintR      = document.getElementById('hintR');
+const navL       = document.getElementById('navL');
+const navR       = document.getElementById('navR');
+const metaGrid   = document.getElementById('metaGrid');
+const heartBtn   = document.getElementById('heartBtn');
+const favToggle  = document.getElementById('favToggle');
+const saveBtn    = document.getElementById('saveBtn');
+const toast      = document.getElementById('toast');
+
+// ─── Open Folder ──────────────────────────────────────────────────────────────
+async function openFolder() {
+  if (!window.showDirectoryPicker) {
+    alert('Your browser doesn\'t support folder picking.\nPlease open this file in Chrome or Edge.');
+    return;
+  }
+  let dirHandle;
+  try {
+    dirHandle = await window.showDirectoryPicker({ mode: 'read' });
+  } catch (e) {
+    if (e.name !== 'AbortError') console.error(e);
+    return;
+  }
+
+  // Free old blob URLs and reset state
+  Object.values(objectURLs).forEach(URL.revokeObjectURL.bind(URL));
+  objectURLs = {};
+  files      = [];
+  favorites  = new Set();
+  viewMode   = 'all';
+
+  for await (const entry of dirHandle.values()) {
+    if (entry.kind !== 'file') continue;
+    const file = await entry.getFile();
+    const lc = file.name.toLowerCase();
+    if (
+      file.type.startsWith('image/') ||
+      /\.(jpg|jpeg|png|gif|webp|heic|heif|raw|cr2|cr3|nef|arw|orf|rw2|dng|tif|tiff|bmp|avif)$/.test(lc)
+    ) {
+      files.push(file);
+    }
+  }
+
+  if (!files.length) {
+    alert('No images found in that folder!');
+    return;
+  }
+
+  files.sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
+
+  idx = 0;
+  emptyState.classList.add('hidden');
+  viewer.style.display = 'flex';
+  setupView(0);
+  showPhoto(0);
+}
+
+openBtn.addEventListener('click', openFolder);
+changeBtn.addEventListener('click', openFolder);
+
+// ─── Fit card to image aspect ratio ──────────────────────────────────────────
+function fitCard(natW, natH) {
+  if (!natW || !natH) return;
+  const root = document.documentElement;
+
+  // Card padding: 12px sides (×2=24), 12px top + 44px bottom label = 56px
+  const padW = 24, padH = 56;
+
+  // Available viewport space minus UI chrome (header, topbar, meta panel, waves, gaps)
+  const maxCardW = Math.max(200, window.innerWidth  - 160);
+  const maxCardH = Math.max(200, window.innerHeight - 390);
+  const maxInnerW = maxCardW - padW;
+  const maxInnerH = maxCardH - padH;
+
+  const ratio = natW / natH;
+  let innerW, innerH;
+  if (maxInnerW / maxInnerH >= ratio) {
+    innerH = maxInnerH;
+    innerW = innerH * ratio;
+  } else {
+    innerW = maxInnerW;
+    innerH = innerW / ratio;
+  }
+
+  root.style.setProperty('--card-w', `${Math.round(innerW + padW)}px`);
+  root.style.setProperty('--card-h', `${Math.round(innerH + padH)}px`);
+}
+
+// ─── Scrub fill % ─────────────────────────────────────────────────────────────
+function updateScrubFill(i) {
+  const len = getViewList().length;
+  const pct = len > 1 ? (i / (len - 1)) * 100 : 0;
+  scrubBar.style.setProperty('--fill', `${pct.toFixed(2)}%`);
+}
+
+// ─── Show Photo ───────────────────────────────────────────────────────────────
+async function showPhoto(i, { skipMeta = false } = {}) {
+  const vl   = getViewList();
+  const file = vl[i];
+  if (!file) return;
+
+  // Blob URLs keyed by file name so they survive view switches
+  if (!objectURLs[file.name]) objectURLs[file.name] = URL.createObjectURL(file);
+
+  photo.onload = () => fitCard(photo.naturalWidth, photo.naturalHeight);
+  photo.src = objectURLs[file.name];
+  if (photo.complete && photo.naturalWidth) fitCard(photo.naturalWidth, photo.naturalHeight);
+
+  // Pre-load neighbours
+  const nxt = vl[i + 1], prv = vl[i - 1];
+  if (nxt && !objectURLs[nxt.name]) objectURLs[nxt.name] = URL.createObjectURL(nxt);
+  if (prv && !objectURLs[prv.name]) objectURLs[prv.name] = URL.createObjectURL(prv);
+
+  cardLabel.textContent = file.name;
+
+  if (document.activeElement !== jumpInput) jumpInput.value = i + 1;
+  scrubBar.value = i;
+  updateScrubFill(i);
+
+  card.style.transform  = '';
+  card.style.transition = '';
+  hintL.style.opacity   = '0';
+  hintR.style.opacity   = '0';
+
+  navL.disabled = i === 0;
+  navR.disabled = i === vl.length - 1;
+  navL.style.opacity = i === 0           ? '.35' : '1';
+  navR.style.opacity = i === vl.length - 1 ? '.35' : '1';
+
+  // Update heart button
+  const liked = favorites.has(file.name);
+  heartBtn.textContent = liked ? '♥' : '♡';
+  heartBtn.classList.toggle('liked', liked);
+
+  if (!skipMeta) loadMeta(file);
+}
+
+// ─── Debounced metadata (used during fast scrub) ───────────────────────────
+let metaTimer = null;
+function debouncedMeta(file) {
+  clearTimeout(metaTimer);
+  metaTimer = setTimeout(() => loadMeta(file), 350);
+}
+
+// ─── Metadata ─────────────────────────────────────────────────────────────────
+async function loadMeta(file) {
+  metaGrid.innerHTML = `
+    <div class="meta-chip shimmer" style="height:42px"></div>
+    <div class="meta-chip shimmer" style="height:42px"></div>
+    <div class="meta-chip shimmer" style="height:42px"></div>
+    <div class="meta-chip shimmer" style="height:42px"></div>
+  `;
+
+  let meta = null;
+  try {
+    meta = await exifr.parse(file, {
+      tiff: true, exif: true, gps: true, iptc: true, ifd0: true
+    });
+  } catch (_) {}
+
+  const chips = [];
+
+  const add = (key, val, cls = '') => {
+    if (val == null || val === '' || val === undefined) return;
+    chips.push({ key, val: String(val), cls });
+  };
+
+  // File basics always shown first
+  add('📅 Date Taken',
+    meta?.DateTimeOriginal
+      ? fmtDate(meta.DateTimeOriginal)
+      : meta?.DateTime ? fmtDate(meta.DateTime) : fmtDate(new Date(file.lastModified))
+  );
+  add('💾 File', file.name);
+  add('📦 Size', fmtBytes(file.size));
+
+  if (meta) {
+    const cam = [meta.Make, meta.Model].filter(Boolean).join(' ');
+    add('📷 Camera', cam || null);
+    add('🔭 Lens', meta.LensModel || meta.LensInfo ? fmtLensInfo(meta) : null);
+    add('⚡ ISO', meta.ISO != null ? `ISO ${meta.ISO}` : null);
+    add('🎯 Aperture', meta.FNumber != null ? `ƒ/${meta.FNumber}` : null);
+    add('⏱ Shutter',
+      meta.ExposureTime != null
+        ? meta.ExposureTime < 1
+          ? `1/${Math.round(1 / meta.ExposureTime)}s`
+          : `${meta.ExposureTime}s`
+        : null
+    );
+    add('🔍 Focal Length', meta.FocalLength != null ? `${meta.FocalLength}mm` : null);
+    add('🌟 Focal (35mm)', meta.FocalLengthIn35mmFormat != null ? `${meta.FocalLengthIn35mmFormat}mm` : null);
+    add('📐 Resolution',
+      meta.ImageWidth && meta.ImageHeight
+        ? `${meta.ImageWidth.toLocaleString()} × ${meta.ImageHeight.toLocaleString()} px`
+        : null
+    );
+    add('💡 Exposure Bias',
+      meta.ExposureCompensation != null
+        ? `${meta.ExposureCompensation > 0 ? '+' : ''}${meta.ExposureCompensation} EV`
+        : null
+    );
+    add('🎨 Color Space', meta.ColorSpace === 1 ? 'sRGB' : meta.ColorSpace != null ? String(meta.ColorSpace) : null);
+    add('🌈 White Balance', meta.WhiteBalance === 0 ? 'Auto' : meta.WhiteBalance === 1 ? 'Manual' : null);
+    add('⚡ Flash', meta.Flash != null ? (meta.Flash === 0 || meta.Flash === 16 ? 'No flash' : 'Flash fired') : null);
+    add('🏷 Software', meta.Software);
+    add('📖 Artist / Creator', meta.Artist || meta.Creator);
+    add('📝 Description', meta.ImageDescription || meta.Description);
+    add('©️ Copyright', meta.Copyright);
+    if (meta.latitude != null && meta.longitude != null) {
+      add('🌍 GPS Location',
+        `${meta.latitude.toFixed(5)}, ${meta.longitude.toFixed(5)}`, 'gps');
+      add('🏔 Altitude',
+        meta.GPSAltitude != null ? `${meta.GPSAltitude.toFixed(1)} m` : null, 'gps');
+    }
+    add('🗂 Orientation', fmtOrientation(meta.Orientation));
+    add('🔢 Bit Depth', meta.BitsPerSample);
+  }
+
+  if (!chips.length) {
+    add('📝 Note', 'No EXIF metadata found');
+  }
+
+  metaGrid.innerHTML = chips
+    .map(({ key, val, cls }) => `
+      <div class="meta-chip ${cls}">
+        <div class="k">${key}</div>
+        <div class="v">${escHtml(val)}</div>
+      </div>`)
+    .join('');
+}
+
+function fmtDate(d) {
+  try {
+    return new Date(d).toLocaleString(undefined, {
+      year: 'numeric', month: 'short', day: 'numeric',
+      hour: '2-digit', minute: '2-digit'
+    });
+  } catch { return String(d); }
+}
+
+function fmtBytes(b) {
+  if (b < 1024) return `${b} B`;
+  if (b < 1024 ** 2) return `${(b / 1024).toFixed(1)} KB`;
+  if (b < 1024 ** 3) return `${(b / 1024 ** 2).toFixed(1)} MB`;
+  return `${(b / 1024 ** 3).toFixed(1)} GB`;
+}
+
+function fmtLensInfo(meta) {
+  if (meta.LensModel) return meta.LensModel;
+  if (meta.LensInfo && Array.isArray(meta.LensInfo)) {
+    const [minF, maxF, minA, maxA] = meta.LensInfo;
+    return `${minF}–${maxF}mm ƒ/${minA}–${maxA}`;
+  }
+  return null;
+}
+
+function fmtOrientation(o) {
+  const map = { 1:'Normal', 2:'Mirrored', 3:'180°', 4:'Mirrored 180°',
+                5:'Mirrored 90° CCW', 6:'90° CW', 7:'Mirrored 90° CW', 8:'90° CCW' };
+  return map[o] ?? null;
+}
+
+function escHtml(s) {
+  return String(s)
+    .replace(/&/g,'&amp;')
+    .replace(/</g,'&lt;')
+    .replace(/>/g,'&gt;')
+    .replace(/"/g,'&quot;');
+}
+
+// ─── Navigation ───────────────────────────────────────────────────────────────
+function navigate(dir) {
+  const next = idx + dir;
+  if (next < 0 || next >= getViewList().length) return;
+  card.classList.add(dir > 0 ? 'fly-left' : 'fly-right');
+  setTimeout(() => {
+    card.classList.remove('fly-left', 'fly-right');
+    idx = next;
+    showPhoto(idx);
+  }, 310);
+}
+
+function jumpTo(i) {
+  i = Math.max(0, Math.min(getViewList().length - 1, i));
+  if (i === idx) return;
+  idx = i;
+  showPhoto(idx, { skipMeta: true });
+  debouncedMeta(getViewList()[idx]);
+}
+
+navL.addEventListener('click', () => navigate(-1));
+navR.addEventListener('click', () => navigate(1));
+
+document.addEventListener('keydown', e => {
+  if (!files.length) return;
+  if (document.activeElement === jumpInput) {
+    if (e.key === 'Enter' || e.key === 'Escape') jumpInput.blur();
+    return;
+  }
+  if (e.key === 'ArrowLeft')  navigate(-1);
+  if (e.key === 'ArrowRight') navigate(1);
+  if (e.key === 'Home') { idx = 0; showPhoto(0); }
+  if (e.key === 'End')  { const vl = getViewList(); idx = vl.length - 1; showPhoto(idx); }
+  if (e.key === 'f' || e.key === 'F') toggleFavourite();
+});
+
+scrubBar.addEventListener('input', () => jumpTo(Number(scrubBar.value)));
+
+jumpInput.addEventListener('change', commitJump);
+jumpInput.addEventListener('keydown', e => { if (e.key === 'Enter') jumpInput.blur(); });
+jumpInput.addEventListener('blur', commitJump);
+
+function commitJump() {
+  const n = parseInt(jumpInput.value, 10);
+  if (!isNaN(n)) jumpTo(n - 1);
+  jumpInput.value = idx + 1;
+}
+
+// ─── Favourites ───────────────────────────────────────────────────────────────
+function toggleFavourite() {
+  const vl   = getViewList();
+  const file = vl[idx];
+  if (!file) return;
+
+  if (favorites.has(file.name)) {
+    favorites.delete(file.name);
+    heartBtn.textContent = '♡';
+    heartBtn.classList.remove('liked');
+    // If in favs view and this was the last one, exit favs view
+    if (viewMode === 'favs' && favorites.size === 0) {
+      viewMode = 'all';
+      idx = 0;
+      setupView(0);
+      showPhoto(0);
+      return;
+    }
+    // If in favs view, removed file disappears — stay at same slot or last
+    if (viewMode === 'favs') {
+      const newVl = getViewList();
+      idx = Math.min(idx, newVl.length - 1);
+      setupView(idx);
+      showPhoto(idx);
+      return;
+    }
+  } else {
+    favorites.add(file.name);
+    heartBtn.textContent = '♥';
+    heartBtn.classList.add('liked');
+    // Pop animation
+    heartBtn.classList.remove('pop');
+    void heartBtn.offsetWidth;
+    heartBtn.classList.add('pop');
+  }
+
+  updateFavToggleBtn();
+  updateSaveBtn();
+}
+
+heartBtn.addEventListener('click', e => { e.stopPropagation(); toggleFavourite(); });
+
+favToggle.addEventListener('click', () => {
+  if (viewMode === 'favs') {
+    viewMode = 'all';
+  } else {
+    if (favorites.size === 0) { showToast('No favourites yet — press F or ♡ to add'); return; }
+    viewMode = 'favs';
+  }
+  idx = 0;
+  setupView(0);
+  showPhoto(0);
+});
+
+// ─── Save favourites ──────────────────────────────────────────────────────────
+saveBtn.addEventListener('click', async () => {
+  if (favorites.size === 0) return;
+  let dirHandle;
+  try {
+    dirHandle = await window.showDirectoryPicker({ mode: 'readwrite' });
+  } catch (e) { return; }
+
+  const favFiles = files.filter(f => favorites.has(f.name));
+  let saved = 0;
+  saveBtn.disabled = true;
+  saveBtn.textContent = 'Saving…';
+
+  for (const file of favFiles) {
+    try {
+      const fh = await dirHandle.getFileHandle(file.name, { create: true });
+      const writable = await fh.createWritable();
+      await writable.write(file);
+      await writable.close();
+      saved++;
+      saveBtn.textContent = `Saving… ${saved}/${favFiles.length}`;
+    } catch (err) {
+      console.error('Could not save', file.name, err);
+    }
+  }
+
+  saveBtn.disabled = false;
+  saveBtn.textContent = 'Save favourites';
+  showToast(`Saved ${saved} photo${saved === 1 ? '' : 's'} ✓`);
+});
+
+// ─── Drag / Swipe ─────────────────────────────────────────────────────────────
+function onDragStart(x) {
+  dragging   = true;
+  dragStartX = x;
+  dragCurrent = 0;
+  card.style.transition = 'none';
+}
+
+function onDragMove(x) {
+  if (!dragging) return;
+  dragCurrent = x - dragStartX;
+  const rot = dragCurrent * 0.06;
+  card.style.transform = `translateX(${dragCurrent}px) rotate(${rot}deg)`;
+
+  const pct = Math.min(Math.abs(dragCurrent) / 100, 1);
+  if (dragCurrent < -20) {
+    hintL.style.opacity = '0';
+    hintR.style.opacity = String(pct);
+  } else if (dragCurrent > 20) {
+    hintR.style.opacity = '0';
+    hintL.style.opacity = String(pct);
+  } else {
+    hintL.style.opacity = '0';
+    hintR.style.opacity = '0';
+  }
+}
+
+function onDragEnd() {
+  if (!dragging) return;
+  dragging = false;
+  hintL.style.opacity = '0';
+  hintR.style.opacity = '0';
+
+  if (dragCurrent < -90)       navigate(1);
+  else if (dragCurrent > 90)   navigate(-1);
+  else {
+    card.style.transition = 'transform .35s cubic-bezier(.34,1.56,.64,1)';
+    card.style.transform  = '';
+  }
+}
+
+// Mouse
+card.addEventListener('mousedown',  e => { e.preventDefault(); onDragStart(e.clientX); });
+document.addEventListener('mousemove', e => onDragMove(e.clientX));
+document.addEventListener('mouseup',   ()  => onDragEnd());
+
+// Touch
+card.addEventListener('touchstart', e => onDragStart(e.touches[0].clientX), { passive: true });
+card.addEventListener('touchmove',  e => onDragMove(e.touches[0].clientX),  { passive: true });
+card.addEventListener('touchend',   ()  => onDragEnd());
+</script>
+
+<div class="toast" id="toast"></div>
+</body>
+</html>
