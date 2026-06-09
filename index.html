@@ -210,7 +210,7 @@
       box-shadow: 0 16px 50px var(--shadow-lg);
       cursor: grab;
       user-select: none;
-      touch-action: pan-y;
+      touch-action: none;
       z-index: 10;
       will-change: transform;
       transition: box-shadow .2s, width .3s ease, height .3s ease, background .35s;
@@ -568,8 +568,9 @@
     <p>Select an SD card or photo folder to begin</p>
     <button class="btn-open" id="openBtn">Open Folder</button>
     <p style="font-size:.75rem;margin-top:-8px;font-style:italic;color:var(--text-muted);" id="hintText">
-      Chrome or Edge recommended &nbsp;·&nbsp; drag or use ← → keys to navigate
+      Drag or tap arrows to navigate &nbsp;·&nbsp; press F to favourite
     </p>
+    <input type="file" id="filePicker" accept="image/*" multiple style="display:none" />
   </div>
 
   <!-- Viewer -->
@@ -702,53 +703,56 @@ const heartBtn   = document.getElementById('heartBtn');
 const favToggle  = document.getElementById('favToggle');
 const saveBtn    = document.getElementById('saveBtn');
 const toast      = document.getElementById('toast');
+const filePicker = document.getElementById('filePicker');
 
 // ─── Open Folder ──────────────────────────────────────────────────────────────
-async function openFolder() {
-  if (!window.showDirectoryPicker) {
-    alert('Your browser doesn\'t support folder picking.\nPlease open this file in Chrome or Edge.');
-    return;
-  }
-  let dirHandle;
-  try {
-    dirHandle = await window.showDirectoryPicker({ mode: 'read' });
-  } catch (e) {
-    if (e.name !== 'AbortError') console.error(e);
-    return;
-  }
+const IMAGE_RE = /\.(jpg|jpeg|png|gif|webp|heic|heif|raw|cr2|cr3|nef|arw|orf|rw2|dng|tif|tiff|bmp|avif)$/i;
 
-  // Free old blob URLs and reset state
+function resetState() {
   Object.values(objectURLs).forEach(URL.revokeObjectURL.bind(URL));
   objectURLs = {};
   files      = [];
   favorites  = new Set();
   viewMode   = 'all';
+}
 
-  for await (const entry of dirHandle.values()) {
-    if (entry.kind !== 'file') continue;
-    const file = await entry.getFile();
-    const lc = file.name.toLowerCase();
-    if (
-      file.type.startsWith('image/') ||
-      /\.(jpg|jpeg|png|gif|webp|heic|heif|raw|cr2|cr3|nef|arw|orf|rw2|dng|tif|tiff|bmp|avif)$/.test(lc)
-    ) {
-      files.push(file);
-    }
-  }
-
-  if (!files.length) {
-    alert('No images found in that folder!');
-    return;
-  }
-
+function loadFiles(fileList) {
+  files = fileList.filter(f => f.type.startsWith('image/') || IMAGE_RE.test(f.name));
   files.sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
-
+  if (!files.length) { alert('No images found.'); return; }
   idx = 0;
   emptyState.classList.add('hidden');
   viewer.style.display = 'flex';
   setupView(0);
   showPhoto(0);
 }
+
+async function openFolder() {
+  if (window.showDirectoryPicker) {
+    // Desktop: full directory picker
+    let dirHandle;
+    try { dirHandle = await window.showDirectoryPicker({ mode: 'read' }); }
+    catch (e) { if (e.name !== 'AbortError') console.error(e); return; }
+    resetState();
+    const collected = [];
+    for await (const entry of dirHandle.values()) {
+      if (entry.kind !== 'file') continue;
+      const file = await entry.getFile();
+      collected.push(file);
+    }
+    loadFiles(collected);
+  } else {
+    // Mobile / unsupported: fall back to <input type="file">
+    filePicker.click();
+  }
+}
+
+filePicker.addEventListener('change', () => {
+  if (!filePicker.files.length) return;
+  resetState();
+  loadFiles(Array.from(filePicker.files));
+  filePicker.value = ''; // reset so same files can be re-picked
+});
 
 openBtn.addEventListener('click', openFolder);
 changeBtn.addEventListener('click', openFolder);
@@ -1068,32 +1072,47 @@ favToggle.addEventListener('click', () => {
 // ─── Save favourites ──────────────────────────────────────────────────────────
 saveBtn.addEventListener('click', async () => {
   if (favorites.size === 0) return;
-  let dirHandle;
-  try {
-    dirHandle = await window.showDirectoryPicker({ mode: 'readwrite' });
-  } catch (e) { return; }
-
   const favFiles = files.filter(f => favorites.has(f.name));
-  let saved = 0;
   saveBtn.disabled = true;
-  saveBtn.textContent = 'Saving…';
 
-  for (const file of favFiles) {
-    try {
-      const fh = await dirHandle.getFileHandle(file.name, { create: true });
-      const writable = await fh.createWritable();
-      await writable.write(file);
-      await writable.close();
-      saved++;
-      saveBtn.textContent = `Saving… ${saved}/${favFiles.length}`;
-    } catch (err) {
-      console.error('Could not save', file.name, err);
+  if (window.showDirectoryPicker) {
+    // Desktop: write directly to a chosen folder
+    let dirHandle;
+    try { dirHandle = await window.showDirectoryPicker({ mode: 'readwrite' }); }
+    catch (e) { saveBtn.disabled = false; return; }
+
+    let saved = 0;
+    saveBtn.textContent = 'Saving…';
+    for (const file of favFiles) {
+      try {
+        const fh = await dirHandle.getFileHandle(file.name, { create: true });
+        const writable = await fh.createWritable();
+        await writable.write(file);
+        await writable.close();
+        saved++;
+        saveBtn.textContent = `Saving… ${saved}/${favFiles.length}`;
+      } catch (err) { console.error('Could not save', file.name, err); }
     }
+    showToast(`Saved ${saved} photo${saved === 1 ? '' : 's'} ✓`);
+
+  } else {
+    // Mobile fallback: trigger individual file downloads
+    saveBtn.textContent = 'Downloading…';
+    for (let i = 0; i < favFiles.length; i++) {
+      const file = favFiles[i];
+      const url  = objectURLs[file.name] || URL.createObjectURL(file);
+      const a    = Object.assign(document.createElement('a'), { href: url, download: file.name });
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      saveBtn.textContent = `Downloading… ${i + 1}/${favFiles.length}`;
+      await new Promise(r => setTimeout(r, 400));
+    }
+    showToast(`Downloaded ${favFiles.length} photo${favFiles.length === 1 ? '' : 's'} ✓`);
   }
 
   saveBtn.disabled = false;
   saveBtn.textContent = 'Save favourites';
-  showToast(`Saved ${saved} photo${saved === 1 ? '' : 's'} ✓`);
 });
 
 // ─── Drag / Swipe ─────────────────────────────────────────────────────────────
